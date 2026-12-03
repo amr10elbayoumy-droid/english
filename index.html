@@ -56,7 +56,7 @@ a{color:var(--blue)}
 .go{width:100%;min-height:60px;font-size:20px;background:var(--board);color:var(--chalk)}
 </style>
 <div class="wrap steps">
-<h2 style="margin:0;font-size:26px">أول مرة بس: جهّز التطبيق</h2>
+<h2 style="margin:0;font-size:26px">جهّز التطبيق <small style="font-size:13px;color:var(--mute)">نسخة 3</small></h2>
 <div class="card stp" id="pwaWarn" hidden style="border:2px solid var(--red)"><h3>افتحه من Safari</h3><p style="margin:0">الآيفون مش بيسمح للمايك يشتغل لما الأيقونة تفتح "كتطبيق ويب". امسح الأيقونة، وافتح اللينك في Safari، وبعدين: زرار المشاركة ← <b>إضافة إلى الشاشة الرئيسية</b> ← واقفل اختيار <b>Open as Web App / فتح كتطبيق ويب</b> قبل ما تدوس إضافة.</p></div>
 <div class="card stp"><h3>1. مفتاح Gemini (مجاني)</h3>
 <ol><li>افتح <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> وادخل بحساب جوجل بتاعك.</li><li>دوس <b>Create API key</b> وانسخ المفتاح.</li><li>الزقه هنا ودوس "احفظ وجرّب".</li></ol>
@@ -240,7 +240,7 @@ a{color:var(--blue)}
 <div><div class="said en" id="carSaid" style="text-align:center"></div><div class="sar" id="carAr"></div><div class="tip en" id="carTip" style="text-align:center"></div></div>
 <button class="big" id="bigMic">ابدأ</button>
 <div><div class="heard en" id="carHeard" style="text-align:center"></div><div class="st" id="carSt"></div></div>
-<div class="cmds en" style="text-align:center">Say: repeat · slower · translate · new topic · next situation · skip · stop</div>
+<div class="cmds en" style="text-align:center">v3 · Say: repeat · slower · translate · new topic · next situation · skip · stop</div>
 </div>
 <button class="unlock" id="unlock" hidden>دوسة واحدة<br>وابدأ الكلام</button>
 </section>
@@ -355,13 +355,13 @@ async function pickModel(){
  return MODEL}
 async function askJSON(p){
  if(!S.key)throw{code:'nokey'};
- if(!navigator.onLine)throw{code:'net'};
+ if(navigator.onLine===false)throw{code:'net',detail:'offline'};
  const model=await pickModel();let r;
  try{r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':S.key},
-  body:JSON.stringify({contents:[{role:'user',parts:[{text:p}]}],generationConfig:{responseMimeType:'application/json',temperature:0.8}})})}catch(e){throw{code:'net'}}
+  body:JSON.stringify({contents:[{role:'user',parts:[{text:p}]}],generationConfig:{responseMimeType:'application/json',temperature:0.8}})})}catch(e){throw{code:'net',detail:model+': '+String(e&&e.message||e)}}
  if(r.status===429)throw{code:'rate_limited'};
- if(r.status===404){MODEL='';throw{code:'model'}}
- if(!r.ok){const t=await r.text().catch(()=>'');if(/API.?key|API_KEY_INVALID|PERMISSION_DENIED|unregistered/i.test(t))throw{code:'badkey'};throw{code:'http'}}
+ if(r.status===404){MODEL='';throw{code:'model',detail:model}}
+ if(!r.ok){const t=await r.text().catch(()=>'');if(/API.?key|API_KEY_INVALID|PERMISSION_DENIED|unregistered/i.test(t))throw{code:'badkey',detail:r.status+''};throw{code:'http',detail:r.status+' '+t.replace(/\s+/g,' ').slice(0,160)}}
  const j=await r.json();const t=(((j.candidates||[])[0]||{}).content||{}).parts||[];const txt=t.filter(x=>!x.thought).map(x=>x.text||'').join('');
  const m=txt.match(/\{[\s\S]*\}/);if(!m)throw{code:'parse'};return JSON.parse(m[0]);
 }
@@ -593,7 +593,8 @@ function examResult(){const L=cur.sc.exam,pass=cur.right>=6;cur.closed=true;
  $('#close').onclick=()=>{sheet.hidden=true;show('home')};speak([{text:spoken,voice:'airy'}])}
 function maybeAdvance(){return false}
 function goNext(){if(cur&&cur.sc.mission&&cur.mine<6){sayThenListen([{text:'Let\'s talk a little more first. Just '+(6-cur.mine)+' more sentences.',voice:'airy'}]);return}closeSession();speak([{text:'Okay! Next situation.',voice:'airy'}]).then(()=>{if(talkOn)startNext()})}
-function errText(e){const c=e&&e.code;return c==='rate_limited'?'وصلت لحد الاستخدام المجاني للدقيقة دي. استنى دقيقة.':c==='nokey'?'محتاج تحط مفتاح Gemini الأول.':c==='badkey'?'المفتاح مش شغال. اتأكد إنك نسخته كله صح.':c==='net'?'مفيش إنترنت.':c==='model'?'الموديل اتغيّر، جرب تاني.':'حصلت مشكلة صغيرة، جرب تاني.'}
+function errText(e){const c=e&&e.code;return errText0(e)+(e&&e.detail?' ['+e.detail+']':'')}
+function errText0(e){const c=e&&e.code;return c==='rate_limited'?'وصلت لحد الاستخدام المجاني للدقيقة دي. استنى دقيقة.':c==='nokey'?'محتاج تحط مفتاح Gemini الأول.':c==='badkey'?'المفتاح مش شغال. اتأكد إنك نسخته كله صح.':c==='net'?'مش قادر يوصل لجوجل.':c==='model'?'الموديل اتغيّر، جرب تاني.':'حصلت مشكلة صغيرة، جرب تاني.'}
 function showErr(e,userText,special,meEl){const c=e&&e.code;const m=errText(e);
  if(c==='nokey'||c==='badkey'){stopTalk();$('#keyIn').value=S.key;show('setupv');$('#keyRes').className='res bad';$('#keyRes').textContent=m;return}
  const b=el('div','err');b.textContent=m+' ';const r=el('button','ghost');r.textContent='جرب تاني';r.onclick=()=>{b.remove();aiTurn(userText,special,meEl)};b.append(r);log.append(b);scroll();
