@@ -397,25 +397,27 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition||null;
 let rec=null,listening=false,heard='',partial='',quiet=0,micDenied=false,micOk=false,needTap=false,micErr='';
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const WEBAPP=!!(navigator.standalone||matchMedia('(display-mode: standalone)').matches);
-function listen(){
+let fromTap=false,lastErr='';
+function tapListen(){fromTap=true;micDenied=false;needTap=false;lastErr='';if(listening){stopListen();return}listen()}
+function listen(){const tap=fromTap;fromTap=false;
  if(!SR||listening||busy||micDenied||needTap)return;if(speaking)stopSpeak();
  heard=talkOn?'':inp.value.trim();partial='';
  const r=new SR();rec=r;r.lang='en-US';r.interimResults=true;r.continuous=!talkOn;r.maxAlternatives=1;
  r.onresult=e=>{let fin='',int='';for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript;if(e.results[i].isFinal)fin+=t+' ';else int+=t}if(fin)heard=(heard+' '+fin).trim();partial=int;paintHeard()};
- r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){if(micOk){needTap=true}else{micDenied=true;micErr=e.error}paintTalk()}};
+ r.onerror=e=>{lastErr=e.error||'error';if(e.error==='no-speech'||e.error==='aborted')return;if((e.error==='not-allowed'||e.error==='service-not-allowed')&&tap&&!micOk){micDenied=true;micErr=e.error}else if(e.error!=='network'){needTap=true}paintTalk()};
  r.onstart=()=>{micOk=true;needTap=false};
  r.onend=()=>{listening=false;rec=null;$('#mic').classList.remove('on');const msg=(heard+' '+partial).trim();heard='';partial='';
   if(talkOn){$('#carHeard').textContent='';
    if(msg){quiet=0;handleSpoken(msg)}
-   else if(!micDenied&&!needTap&&S.hands){quiet++;setTimeout(()=>{if(talkOn&&!listening&&!busy&&!speaking&&!pend?.wait)listen()},quiet>4?1200:250)}}
+   else if(!micDenied&&!needTap&&S.hands&&!(IOS&&quiet>=2)){quiet++;setTimeout(()=>{if(talkOn&&!listening&&!busy&&!speaking&&!pend?.wait)listen()},quiet>4?1200:250)}}
   else{inp.value=msg;grow()}
   paintTalk()};
- try{r.start();listening=true;$('#mic').classList.add('on')}catch(e){listening=false}
+ try{r.start();listening=true;$('#mic').classList.add('on')}catch(e){listening=false;lastErr=String(e&&e.name||'start-failed');needTap=true}
  paintTalk()}
 function stopListen(){if(rec)try{rec.stop()}catch(e){}}
 function paintHeard(){const v=(heard+' '+partial).trim();if(talkOn)$('#carHeard').textContent=v;else{inp.value=v;grow()}}
 if(SR){$('#mic').hidden=false}else{$('#hint').textContent+=' ولو عايز تتكلم بصوتك، استخدم زرار المايك اللي في الكيبورد.'}
-$('#mic').onclick=()=>{if(listening)stopListen();else listen()};
+$('#mic').onclick=tapListen;
 
 /* ---------- home ---------- */
 function paintAll(){paintHome();paintWords()}
@@ -465,7 +467,7 @@ $('#micTest').onclick=()=>{const r=$('#micRes');
  speak([{text:'Hello'+(S.name?' '+S.name:'')+'! Can you hear me? Now say hello.'}]).then(()=>{
   if(!SR){r.className='res bad';r.textContent='الصوت شغال، بس المايك مش مدعوم هنا. استخدم Chrome.';return}
   r.textContent='قول Hello…';const t=new SR();t.lang='en-US';let got='';
-  t.onresult=e=>{got=e.results[0][0].transcript};t.onerror=e=>{r.className='res bad';r.textContent=(IOS&&WEBAPP)?'الأيقونة فاتحة كتطبيق ويب، والآيفون مش بيسمح للمايك كده. شوف التعليمات اللي فوق.':e.error==='not-allowed'?'المايك مقفول. إعدادات Safari ← الميكروفون ← Allow، وجرب تاني.':e.error==='service-not-allowed'?'شغّل الإملاء: الإعدادات ← عام ← لوحة المفاتيح ← تفعيل الإملاء.':'مسمعتش حاجة، جرب تاني.'};
+  t.onresult=e=>{got=e.results[0][0].transcript};t.onerror=e=>{r.className='res bad';r.textContent='('+e.error+') '+(IOS&&WEBAPP)?'الأيقونة فاتحة كتطبيق ويب، والآيفون مش بيسمح للمايك كده. شوف التعليمات اللي فوق.':e.error==='not-allowed'?'المايك مقفول. إعدادات Safari ← الميكروفون ← Allow، وجرب تاني.':e.error==='service-not-allowed'?'شغّل الإملاء: الإعدادات ← عام ← لوحة المفاتيح ← تفعيل الإملاء.':'مسمعتش حاجة، جرب تاني.'};
   t.onend=()=>{if(got){micDenied=false;micOk=true;r.className='res ok';r.textContent='سمعتك ✓ "'+got+'"'}};
   try{t.start()}catch(e){}})};
 $('#setupDone').onclick=()=>{if(!S.key){$('#keyRes').className='res bad';$('#keyRes').textContent='محتاج المفتاح الأول.';return}paintHome();if(SY)SY.speak(new SpeechSynthesisUtterance(''));startTalk()};
@@ -626,12 +628,12 @@ function startTalk(){talkOn=true;$('#car').hidden=false;wake();quiet=0;
 function stopTalk(){if(!talkOn)return;talkOn=false;$('#car').hidden=true;stopListen();stopSpeak();try{wl&&wl.release()}catch(e){}wl=null}
 function paintTalk(){if(!talkOn)return;const b=$('#bigMic'),st=$('#carSt');
  b.classList.toggle('on',listening);b.classList.toggle('sp',speaking&&!listening);
- if(micDenied){b.textContent='المايك مقفول';st.textContent=(IOS&&WEBAPP)?'افتح التطبيق من Safari مش كتطبيق ويب (التعليمات في صفحة الإعداد).':micErr==='service-not-allowed'?'شغّل الإملاء من إعدادات الآيفون، وبعدين دوس هنا.':'اسمح لـ Safari بالمايك من الإعدادات، وبعدين دوس هنا.';return}
- if(needTap&&!listening){b.textContent='دوس واتكلم';st.textContent='الآيفون عايز دوسة عشان يسمعك.';return}
- if(!SR){b.textContent='—';return}
+ if(micDenied){b.textContent='المايك مقفول';st.textContent='('+(micErr||lastErr)+') '+((IOS&&WEBAPP)?'افتح التطبيق من Safari مش كتطبيق ويب (التعليمات في صفحة الإعداد).':micErr==='service-not-allowed'?'شغّل الإملاء من إعدادات الآيفون، وبعدين دوس هنا.':'اسمح لـ Safari بالمايك من الإعدادات، وبعدين دوس هنا.');return}
+ if(needTap&&!listening){b.textContent='دوس واتكلم';st.textContent='دوس على الدايرة واتكلم، ولما تسكت هيرد عليك.'+(lastErr?' ('+lastErr+')':'');return}
+ if(!SR){b.textContent='اكتب';st.textContent=(IOS&&WEBAPP)?'الأيقونة فاتحة كتطبيق ويب، والآيفون بيقفل المايك كده. افتح اللينك من Safari نفسه.':'المتصفح ده مفيهوش سماع صوت. اقفل الشاشة دي (X) واكتب، واستخدم زرار المايك اللي في الكيبورد.';return}
  b.textContent=listening?'بسمعك':busy?'بيفكر…':speaking?'بيتكلم':'اتكلم';
  st.textContent=listening?'اتكلم عادي، ولما تسكت ثانية هيرد عليك.':busy?'ثانية…':speaking?'بيتكلم… لو عايز تقاطعه دوس على الدايرة.':S.hands?'':'دوس على الدايرة واتكلم.'}
-$('#bigMic').onclick=()=>{micDenied=false;needTap=false;if(listening)stopListen();else listen()};
+$('#bigMic').onclick=tapListen;
 $('#carBtn').onclick=startTalk;
 $('#carX').onclick=()=>stopTalk();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&talkOn){wake();if(!listening&&!busy&&!speaking&&S.hands)setTimeout(listen,400)}else if(document.visibilityState==='hidden'&&talkOn){stopListen()}});
